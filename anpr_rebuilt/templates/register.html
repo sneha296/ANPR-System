@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Register — ANPR System{% endblock %}
+
+{% block extra_css %}
+<style>
+.auth-wrap {
+  min-height: calc(100vh - 62px);
+  display: flex; align-items: center; justify-content: center;
+  padding: 2rem; position: relative; overflow: hidden;
+}
+.auth-wrap::before {
+  content: '';
+  position: absolute; inset: 0; pointer-events: none;
+  background: radial-gradient(ellipse 55% 55% at 50% 50%, rgba(0,255,157,.05) 0%, transparent 70%);
+}
+.auth-card {
+  width: 100%; max-width: 460px;
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: 14px; padding: 2.8rem;
+  position: relative; z-index: 1;
+}
+.auth-card::before {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, transparent, var(--green), transparent);
+  border-radius: 14px 14px 0 0;
+}
+.auth-logo { font-family: var(--font-d); font-size: 2.4rem; letter-spacing: .1em; color: var(--green); margin-bottom: .3rem; }
+.auth-sub  { color: var(--muted); font-size: .83rem; margin-bottom: 2rem; }
+.divider   { height: 1px; background: var(--border); margin: 1.5rem 0; }
+.input-icon-wrap { position: relative; }
+.input-icon-wrap i { position: absolute; left: 1rem; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: .9rem; }
+.input-icon-wrap .form-input { padding-left: 2.8rem; }
+.pw-strength { height: 3px; background: var(--border); border-radius: 2px; margin-top: .4rem; overflow: hidden; }
+.pw-bar      { height: 100%; width: 0%; border-radius: 2px; transition: width .3s, background .3s; }
+.optional-badge { background: var(--bg3); color: var(--muted); font-size: .62rem; font-family: var(--font-m); padding: .15rem .5rem; border-radius: 4px; margin-left: .4rem; letter-spacing: .06em; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="auth-wrap">
+  <div class="auth-card fu">
+
+    <div class="auth-logo">JOIN ANPR</div>
+    <p class="auth-sub">Create your free account to save and manage detections</p>
+
+    {% if error %}
+    <div class="alert alert-err"><i class="bi bi-exclamation-triangle-fill"></i> {{ error }}</div>
+    {% endif %}
+
+    <form method="POST" action="{{ url_for('register') }}">
+      <div class="form-group">
+        <label>Username</label>
+        <div class="input-icon-wrap">
+          <i class="bi bi-person"></i>
+          <input class="form-input" type="text" name="username" id="uname"
+                 placeholder="At least 3 characters" autocomplete="username" required
+                 oninput="checkUser(this.value)"/>
+        </div>
+        <small id="uname-hint" style="font-size:.72rem;color:var(--muted);margin-top:.3rem;display:block;"></small>
+      </div>
+
+      <div class="form-group">
+        <label>Email <span class="optional-badge">OPTIONAL</span></label>
+        <div class="input-icon-wrap">
+          <i class="bi bi-envelope"></i>
+          <input class="form-input" type="email" name="email" placeholder="your@email.com" autocomplete="email"/>
+        </div>
+      </div>
+
+      <div class="form-group">
+        <label>Password</label>
+        <div class="input-icon-wrap">
+          <i class="bi bi-lock"></i>
+          <input class="form-input" type="password" name="password" id="pw"
+                 placeholder="Min. 6 characters" autocomplete="new-password" required
+                 oninput="updateStrength(this.value)"/>
+        </div>
+        <div class="pw-strength"><div class="pw-bar" id="pw-bar"></div></div>
+        <small id="pw-hint" style="font-size:.7rem;color:var(--muted);margin-top:.3rem;display:block;"></small>
+      </div>
+
+      <button type="submit" class="btn btn-green" style="width:100%;justify-content:center;margin-top:.5rem;">
+        <i class="bi bi-person-plus"></i> Create Account
+      </button>
+    </form>
+
+    <div class="divider"></div>
+
+    <p style="text-align:center;color:var(--muted);font-size:.83rem;">
+      Already have an account?
+      <a href="{{ url_for('login') }}" style="color:var(--cyan);font-weight:600;text-decoration:none;"> Sign in →</a>
+    </p>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function checkUser(v) {
+  const hint = document.getElementById('uname-hint');
+  if (v.length === 0) { hint.textContent = ''; return; }
+  if (v.length < 3)   { hint.style.color = 'var(--red)';   hint.textContent = '✕ Too short'; }
+  else                { hint.style.color = 'var(--green)';  hint.textContent = '✓ Looks good'; }
+}
+
+function updateStrength(v) {
+  const bar  = document.getElementById('pw-bar');
+  const hint = document.getElementById('pw-hint');
+  let score = 0;
+  if (v.length >= 6)  score++;
+  if (v.length >= 10) score++;
+  if (/[A-Z]/.test(v)) score++;
+  if (/[0-9]/.test(v)) score++;
+  if (/[^A-Za-z0-9]/.test(v)) score++;
+  const colors = ['','#ff4757','#ffb300','#ffb300','#00ff9d','#00ff9d'];
+  const labels = ['','Weak','Fair','Fair','Strong','Very strong'];
+  bar.style.width  = (score / 5 * 100) + '%';
+  bar.style.background = colors[score] || '#ff4757';
+  hint.style.color = colors[score] || '#ff4757';
+  hint.textContent = v.length ? labels[score] : '';
+}
+</script>
+{% endblock %}

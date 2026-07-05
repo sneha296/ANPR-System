@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Dashboard — ANPR System{% endblock %}
+
+{% block extra_css %}
+<style>
+.stats-grid { display: grid; grid-template-columns: repeat(3,1fr); gap: 1rem; margin-bottom: 2rem; }
+.actions-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; }
+.action-btn-row { display: flex; flex-direction: column; gap: .7rem; }
+@media(max-width:700px) {
+  .stats-grid   { grid-template-columns: 1fr; }
+  .actions-grid { grid-template-columns: 1fr; }
+}
+.user-banner {
+  background: var(--card); border: 1px solid var(--border);
+  border-radius: var(--r); padding: 1.8rem 2rem;
+  display: flex; align-items: center; gap: 1.5rem;
+  margin-bottom: 2rem; position: relative; overflow: hidden;
+}
+.user-banner::after {
+  content: '';
+  position: absolute; top: 0; left: 0; right: 0; height: 2px;
+  background: linear-gradient(90deg, var(--cyan), var(--green));
+}
+.user-avatar {
+  width: 56px; height: 56px; border-radius: 50%;
+  background: var(--surface); border: 2px solid var(--border2);
+  display: flex; align-items: center; justify-content: center;
+  font-family: var(--font-d); font-size: 1.6rem;
+  color: var(--cyan); flex-shrink: 0;
+}
+.user-name { font-family: var(--font-d); font-size: 1.6rem; letter-spacing: .06em; }
+.user-meta { color: var(--muted); font-size: .78rem; margin-top: .2rem; font-family: var(--font-m); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header">
+  <div class="page-header-label">Account Overview</div>
+  <h1>Hello, <em>{{ uname }}</em></h1>
+</div>
+
+<div style="max-width:1100px;margin:0 auto;padding:0 2rem 4rem;">
+
+  <!-- User banner -->
+  <div class="user-banner fu">
+    <div class="user-avatar">{{ uname[0].upper() }}</div>
+    <div>
+      <div class="user-name">{{ uname }}</div>
+      <div class="user-meta">
+        {{ user[2] or 'No email set' }}
+        &nbsp;·&nbsp; Member since {{ user[3] or 'N/A' }}
+      </div>
+    </div>
+    <div style="margin-left:auto;">
+      <a href="{{ url_for('logout') }}" class="btn btn-ghost btn-sm">
+        <i class="bi bi-box-arrow-right"></i> Sign out
+      </a>
+    </div>
+  </div>
+
+  <!-- Stats -->
+  <div class="stats-grid">
+    <div class="stat-card fu">
+      <div class="stat-label">Total Detections</div>
+      <div class="stat-val">{{ stats.total }}</div>
+      <div class="stat-sub">All time</div>
+    </div>
+    <div class="stat-card fu d1">
+      <div class="stat-label">Today</div>
+      <div class="stat-val" style="color:var(--green)">{{ stats.today }}</div>
+      <div class="stat-sub">Detections today</div>
+    </div>
+    <div class="stat-card fu d2">
+      <div class="stat-label">Sources Used</div>
+      <div class="stat-val" style="color:var(--amber)">{{ stats.sources|length }}</div>
+      <div class="stat-sub">image / video / manual</div>
+    </div>
+  </div>
+
+  <!-- Actions -->
+  <div class="actions-grid">
+
+    <!-- Source breakdown -->
+    <div class="card fu d1">
+      <div style="font-family:var(--font-m);font-size:.65rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:1rem;">
+        Detection Sources
+      </div>
+      {% if stats.sources %}
+      <table>
+        <thead><tr><th>Source</th><th>Count</th></tr></thead>
+        <tbody>
+          {% for src, cnt in stats.sources %}
+          <tr>
+            <td style="font-family:var(--font-m)">{{ src }}</td>
+            <td>
+              <span style="font-family:var(--font-d);font-size:1.1rem;color:var(--cyan)">{{ cnt }}</span>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% else %}
+      <p style="color:var(--muted);font-size:.83rem;padding:1.5rem 0;text-align:center;">
+        No detections yet. <a href="{{ url_for('detect') }}" style="color:var(--cyan);">Start detecting →</a>
+      </p>
+      {% endif %}
+    </div>
+
+    <!-- Quick actions -->
+    <div class="card fu d2">
+      <div style="font-family:var(--font-m);font-size:.65rem;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin-bottom:1rem;">
+        Quick Actions
+      </div>
+      <div class="action-btn-row">
+        <a href="{{ url_for('detect') }}"       class="btn btn-cyan"><i class="bi bi-camera"></i> Detect New Plate</a>
+        <a href="{{ url_for('records_page') }}" class="btn btn-ghost"><i class="bi bi-table"></i> View All Records</a>
+        <a href="{{ url_for('export_csv') }}"   class="btn btn-ghost"><i class="bi bi-download"></i> Export CSV</a>
+        <button class="btn btn-red" onclick="deleteAll()">
+          <i class="bi bi-trash3"></i> Delete All My Records
+        </button>
+      </div>
+    </div>
+
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+async function deleteAll() {
+  if (!confirm('Delete ALL your records? This cannot be undone.')) return;
+  await fetch('/records/delete_all', {method:'POST'});
+  toast('All records deleted');
+  setTimeout(() => location.reload(), 900);
+}
+</script>
+{% endblock %}

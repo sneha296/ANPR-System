@@ -1,0 +1,334 @@
+{% extends "base.html" %}
+{% block title %}Detect Plates — ANPR System{% endblock %}
+
+{% block extra_css %}
+<style>
+.detect-grid {
+  display: grid; grid-template-columns: 1fr 1fr;
+  gap: 1.5rem;
+}
+.result-pane { min-height: 320px; }
+
+/* Drop zone hover state */
+.upload-zone.has-file { border-color: var(--green); background: rgba(0,255,157,.03); }
+
+/* Annotated output image */
+.result-img { width: 100%; border-radius: 8px; display: block; border: 1px solid var(--border); max-height: 340px; object-fit: contain; }
+
+/* Empty placeholder */
+.empty-result {
+  min-height: 280px;
+  display: flex; flex-direction: column;
+  align-items: center; justify-content: center;
+  color: var(--muted); gap: .75rem;
+  border: 1px dashed var(--border);
+  border-radius: var(--r);
+}
+.empty-result i { font-size: 2.5rem; opacity: .3; }
+
+/* Status pill */
+.status-pill {
+  display: inline-flex; align-items: center; gap: .4rem;
+  font-family: var(--font-m); font-size: .7rem;
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: 20px; padding: .3rem .8rem;
+}
+.status-pill.ok   { border-color: rgba(0,255,157,.3); color: var(--green); }
+.status-pill.err  { border-color: rgba(255,71,87,.3);  color: var(--red); }
+.status-pill.busy { border-color: rgba(0,229,255,.3);  color: var(--cyan); }
+
+/* Results section header */
+.res-label { font-family: var(--font-m); font-size: .65rem; letter-spacing: .15em; text-transform: uppercase; color: var(--muted); margin-bottom: .75rem; }
+
+/* Copy button on plate chip */
+.copy-btn { background: none; border: none; color: var(--muted); cursor: pointer; padding: .2rem .4rem; border-radius: 4px; transition: color .2s; font-size: .85rem; }
+.copy-btn:hover { color: var(--cyan); }
+
+/* Login nudge banner */
+.login-nudge {
+  background: rgba(0,229,255,.05); border: 1px solid rgba(0,229,255,.18);
+  border-radius: 8px; padding: .85rem 1.2rem;
+  font-size: .82rem; color: var(--muted);
+  display: flex; align-items: center; gap: .6rem;
+  margin-bottom: 1.5rem;
+}
+.login-nudge a { color: var(--cyan); text-decoration: none; font-weight: 600; }
+
+@media (max-width: 768px) {
+  .detect-grid { grid-template-columns: 1fr; }
+}
+</style>
+{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+  <div class="page-header-label">Detection Interface</div>
+  <h1><em>Detect</em> Number Plates</h1>
+  <p>Upload an image or video — AI detects &amp; reads every plate instantly</p>
+</div>
+
+<div style="max-width:1100px;margin:0 auto;padding:0 2rem 4rem;">
+
+  {% if not session.user_id %}
+  <div class="login-nudge">
+    <i class="bi bi-info-circle-fill" style="color:var(--cyan);font-size:1rem;flex-shrink:0"></i>
+    Detections won't be saved. <a href="{{ url_for('login') }}">Login</a> or <a href="{{ url_for('register') }}">register</a> to save your history.
+  </div>
+  {% endif %}
+
+  <!-- Tabs -->
+  <div class="tabs-wrap">
+    <div class="tabs">
+      <button class="tab-btn active" data-tab="tab-image">
+        <i class="bi bi-image"></i> Image
+      </button>
+      <button class="tab-btn" data-tab="tab-video">
+        <i class="bi bi-camera-video"></i> Video
+      </button>
+    </div>
+
+    <!-- ── IMAGE TAB ── -->
+    <div class="tab-panel active" id="tab-image">
+      <div class="detect-grid">
+
+        <!-- Upload side -->
+        <div>
+          <div class="card">
+            <div class="upload-zone" id="img-zone">
+              <input type="file" id="img-file" accept="image/*" onchange="onImgFile(this)"/>
+              <i class="bi bi-cloud-arrow-up upload-icon"></i>
+              <strong>Drop image or click to browse</strong>
+              <p>JPG · PNG · JPEG · WEBP</p>
+            </div>
+
+            <!-- Preview -->
+            <div id="img-preview-wrap" style="display:none;margin-top:1rem;">
+              <img id="img-preview" style="width:100%;border-radius:8px;max-height:200px;object-fit:contain;border:1px solid var(--border);"/>
+              <p id="img-filename" style="color:var(--muted);font-size:.73rem;font-family:var(--font-m);margin-top:.4rem;"></p>
+            </div>
+
+            <div style="display:flex;align-items:center;gap:.75rem;margin-top:1.1rem;flex-wrap:wrap;">
+              <button class="btn btn-cyan" id="img-btn" onclick="detectImage()" disabled>
+                <i class="bi bi-search"></i> Detect Plates
+              </button>
+              <button class="btn btn-ghost btn-sm" id="img-clear" onclick="clearImage()" style="display:none;">
+                <i class="bi bi-x"></i> Clear
+              </button>
+              <span id="img-status" class="status-pill"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Result side -->
+        <div class="result-pane">
+          <div id="img-empty" class="empty-result">
+            <i class="bi bi-shield-check"></i>
+            <span style="font-size:.83rem;">Results appear here</span>
+          </div>
+
+          <div id="img-loading" style="display:none;" class="empty-result">
+            <div class="spinner" style="width:32px;height:32px;border-width:3px;"></div>
+            <span style="font-size:.83rem;" id="img-loading-tip">Running YOLOv11…</span>
+          </div>
+
+          <div id="img-result" style="display:none;">
+            <div class="res-label">Annotated Output</div>
+            <img id="img-annotated" class="result-img" alt=""/>
+
+            <div style="margin-top:1.2rem;">
+              <div class="res-label">Detected Plates</div>
+              <div id="img-plates"></div>
+            </div>
+          </div>
+        </div>
+
+      </div><!-- /detect-grid -->
+    </div><!-- /tab-image -->
+
+    <!-- ── VIDEO TAB ── -->
+    <div class="tab-panel" id="tab-video">
+      <div class="detect-grid">
+
+        <div>
+          <div class="card">
+            <div class="upload-zone" id="vid-zone">
+              <input type="file" id="vid-file" accept="video/*" onchange="onVidFile(this)"/>
+              <i class="bi bi-film upload-icon"></i>
+              <strong>Drop video or click to browse</strong>
+              <p>MP4 · AVI · MOV · WEBM</p>
+            </div>
+            <div style="display:flex;align-items:center;gap:.75rem;margin-top:1.1rem;flex-wrap:wrap;">
+              <button class="btn btn-cyan" id="vid-btn" onclick="detectVideo()" disabled>
+                <i class="bi bi-play-circle"></i> Process Video
+              </button>
+              <span id="vid-status" class="status-pill"></span>
+            </div>
+            <p style="color:var(--muted);font-size:.73rem;margin-top:.75rem;font-family:var(--font-m);">
+              ℹ Processes every 10th frame to keep it fast
+            </p>
+          </div>
+        </div>
+
+        <div class="result-pane">
+          <div id="vid-empty" class="empty-result">
+            <i class="bi bi-camera-video"></i>
+            <span style="font-size:.83rem;">Video plates appear here</span>
+          </div>
+          <div id="vid-loading" style="display:none;" class="empty-result">
+            <div class="spinner" style="width:32px;height:32px;border-width:3px;"></div>
+            <span style="font-size:.83rem;">Processing video…</span>
+          </div>
+          <div id="vid-result" style="display:none;">
+            <div class="res-label">All Detected Plates</div>
+            <div id="vid-plates"></div>
+          </div>
+        </div>
+
+      </div>
+    </div><!-- /tab-video -->
+
+  </div><!-- /tabs-wrap -->
+</div>
+
+{% endblock %}
+
+{% block scripts %}
+<script>
+// ── Image flow ──────────────────────────────────
+function onImgFile(input) {
+  const file = input.files[0];
+  if (!file) return;
+  document.getElementById('img-btn').disabled = false;
+  document.getElementById('img-clear').style.display = '';
+  document.getElementById('img-zone').classList.add('has-file');
+  document.getElementById('img-filename').textContent = file.name;
+  document.getElementById('img-preview-wrap').style.display = 'block';
+  const reader = new FileReader();
+  reader.onload = e => document.getElementById('img-preview').src = e.target.result;
+  reader.readAsDataURL(file);
+  setStatus('img-status', '');
+}
+
+function clearImage() {
+  document.getElementById('img-file').value = '';
+  document.getElementById('img-btn').disabled = true;
+  document.getElementById('img-clear').style.display = 'none';
+  document.getElementById('img-preview-wrap').style.display = 'none';
+  document.getElementById('img-zone').classList.remove('has-file');
+  showPane('img','empty');
+  setStatus('img-status','');
+}
+
+async function detectImage() {
+  const file = document.getElementById('img-file').files[0];
+  if (!file) return;
+  document.getElementById('img-btn').disabled = true;
+  setStatus('img-status','busy','Detecting…');
+  showPane('img','loading');
+
+  const tips = ['Running YOLOv11…','Cropping regions…','Running EasyOCR…','Post-processing…'];
+  let ti = 0;
+  const iv = setInterval(() => {
+    document.getElementById('img-loading-tip').textContent = tips[ti++ % tips.length];
+  }, 700);
+
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const res  = await fetch('/detect/image', {method:'POST', body:fd});
+    const data = await res.json();
+    clearInterval(iv);
+    document.getElementById('img-annotated').src = 'data:image/jpeg;base64,' + data.annotated;
+    renderPlates('img-plates', data.plates);
+    showPane('img', data.plates.length ? 'result' : 'result');
+    if (data.plates.length) {
+      setStatus('img-status','ok', data.plates.length + ' plate(s) found ✓');
+      toast(data.plates.length + ' plate(s) detected');
+    } else {
+      setStatus('img-status','err','No plates detected');
+      toast('No plates detected','err');
+    }
+  } catch(e) {
+    clearInterval(iv);
+    showPane('img','empty');
+    setStatus('img-status','err','Error — is Flask running?');
+    toast('Network error','err');
+  }
+  document.getElementById('img-btn').disabled = false;
+}
+
+// ── Video flow ──────────────────────────────────
+function onVidFile(input) {
+  if (!input.files[0]) return;
+  document.getElementById('vid-btn').disabled = false;
+  setStatus('vid-status','info', input.files[0].name);
+}
+
+async function detectVideo() {
+  const file = document.getElementById('vid-file').files[0];
+  if (!file) return;
+  document.getElementById('vid-btn').disabled = true;
+  setStatus('vid-status','busy','Processing…');
+  showPane('vid','loading');
+
+  const fd = new FormData();
+  fd.append('file', file);
+  try {
+    const res  = await fetch('/detect/video', {method:'POST', body:fd});
+    const data = await res.json();
+    renderPlates('vid-plates', data.plates);
+    showPane('vid', 'result');
+    if (data.plates.length) {
+      setStatus('vid-status','ok', data.plates.length + ' plate(s) found');
+      toast(data.plates.length + ' plate(s) found in video');
+    } else {
+      setStatus('vid-status','err','No plates detected');
+      toast('No plates detected','err');
+    }
+  } catch(e) {
+    showPane('vid','empty');
+    setStatus('vid-status','err','Error');
+    toast('Network error','err');
+  }
+  document.getElementById('vid-btn').disabled = false;
+}
+
+// ── Helpers ─────────────────────────────────────
+function showPane(prefix, which) {
+  ['empty','loading','result'].forEach(id => {
+    const el = document.getElementById(prefix+'-'+id);
+    if (el) el.style.display = (id === which) ? '' : 'none';
+  });
+}
+
+function renderPlates(containerId, plates) {
+  const box = document.getElementById(containerId);
+  if (!plates.length) {
+    box.innerHTML = '<p style="color:var(--muted);font-size:.83rem;padding:1rem 0;">⚠ No plates detected — try a clearer image.</p>';
+    return;
+  }
+  box.innerHTML = plates.map(p => `
+    <div class="plate-chip">
+      <span class="plate-num">${p.plate}</span>
+      <div class="plate-meta">
+        conf ${(p.conf*100).toFixed ? (p.conf*100).toFixed(0)+'%' : p.conf}<br>
+        <button class="copy-btn" onclick="copyText('${p.plate}')"><i class="bi bi-clipboard"></i></button>
+      </div>
+    </div>`
+  ).join('');
+}
+
+function setStatus(id, type, msg) {
+  const el = document.getElementById(id);
+  if (!msg) { el.className = 'status-pill'; el.innerHTML = ''; return; }
+  el.className = 'status-pill ' + type;
+  const icons = {ok:'✓', err:'✕', busy:'', info:'ℹ'};
+  el.innerHTML = (type==='busy' ? '<span class="spinner"></span>' : `<span>${icons[type]}</span>`) + msg;
+}
+
+function copyText(txt) {
+  navigator.clipboard.writeText(txt).then(() => toast('Copied: ' + txt));
+}
+</script>
+{% endblock %}
